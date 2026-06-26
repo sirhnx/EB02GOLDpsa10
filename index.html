@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EB02 Gold Leader — Price Tracker</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f6f8; color: #1a1a1a;
+    padding: 20px 24px 48px;
+  }
+  header { margin-bottom: 18px; }
+  h1 { font-size: 1.3rem; font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge {
+    font-size: 0.58rem; font-weight: 700; background: #fef3c7; color: #92400e;
+    border: 1px solid #fcd34d; border-radius: 4px; padding: 2px 8px;
+    letter-spacing: 0.07em; text-transform: uppercase;
+  }
+  .subtitle { margin-top: 5px; font-size: 0.8rem; color: #666; }
+  .hint { font-size: 0.74rem; color: #bbb; margin-top: 3px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .save-btn {
+    font-size: 0.72rem; padding: 3px 12px; border-radius: 6px;
+    border: 1.5px solid #6366f1; background: #eef2ff; color: #4338ca;
+    cursor: pointer; font-weight: 600; transition: background 0.15s;
+  }
+  .save-btn:hover { background: #e0e7ff; }
+  .save-btn.saved { background: #d1fae5; border-color: #6ee7b7; color: #065f46; }
+  #lastSaved { font-size: 0.7rem; color: #bbb; }
+
+  /* Stats */
+  .stats { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .stat-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px 16px; min-width: 120px; }
+  .stat-card .lbl { font-size: 0.67rem; color: #999; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-card .val { font-size: 1.1rem; font-weight: 700; color: #111; margin-top: 1px; }
+
+  /* Main table */
+  .table-wrap { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.09); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  thead th {
+    background: #f9fafb; color: #374151; font-size: 0.72rem; font-weight: 600;
+    padding: 10px 14px; text-align: left; border-bottom: 1px solid #e5e7eb;
+    white-space: nowrap; cursor: pointer; user-select: none;
+  }
+  thead th:hover { background: #f0f1f3; }
+  thead th.sorted-asc::after  { content: ' ↑'; color: #6366f1; }
+  thead th.sorted-desc::after { content: ' ↓'; color: #6366f1; }
+  thead .th-en  { border-left: 3px solid #bfdbfe; }
+  thead .th-jpn { border-left: 3px solid #fbcfe8; }
+
+  tbody tr.card-row { border-bottom: 1px solid #f0f0f0; cursor: pointer; transition: background 0.1s; }
+  tbody tr.card-row:hover { background: #f5f7ff; }
+  tbody tr.card-row.expanded { background: #eef1ff; }
+  tbody tr.card-row.expanded td { border-bottom: none; }
+  td { padding: 10px 14px; vertical-align: middle; }
+  .card-name { font-weight: 600; color: #111; white-space: nowrap; }
+  .card-name-jp { color: #888; font-size: 0.74rem; margin-top: 2px; }
+  .card-num { font-family: monospace; color: #999; font-size: 0.74rem; }
+  .chevron { display: inline-block; transition: transform 0.18s; margin-right: 6px; color: #ccc; font-size: 0.65rem; }
+  .expanded .chevron { transform: rotate(90deg); color: #6366f1; }
+
+  .price-cell { min-width: 120px; }
+  .price-val { font-weight: 700; font-size: 0.9rem; }
+  .price-date { font-size: 0.7rem; color: #bbb; margin-top: 1px; }
+  .price-cell.en-cell  { border-left: 3px solid #bfdbfe; }
+  .price-cell.jpn-cell { border-left: 3px solid #fbcfe8; }
+  .no-data { color: #ccc; font-size: 0.78rem; font-style: italic; }
+  .p-high { color: #dc2626; }
+  .p-mid  { color: #d97706; }
+  .p-low  { color: #16a34a; }
+
+  /* Detail rows */
+  tbody tr.detail-row { display: none; }
+  tbody tr.detail-row.open { display: table-row; }
+  .detail-wrap { padding: 0; background: #f8f9ff; border-bottom: 2px solid #dde1ff; }
+  .detail-inner { padding: 12px 16px 16px 32px; }
+  .sub-table-wrap { display: flex; gap: 16px; flex-wrap: wrap; }
+  .sub-block { flex: 1; min-width: 280px; }
+  .sub-block h5 { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 6px; }
+  .sub-block.en h5  { color: #1e40af; }
+  .sub-block.jpn h5 { color: #9d174d; }
+
+  .sub-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; border: 1px solid #e0e4f0; border-radius: 6px; overflow: hidden; }
+  .sub-table thead th { padding: 6px 10px; background: #f0f4ff; font-size: 0.68rem; font-weight: 600; color: #444; border-bottom: 1px solid #dde3f8; cursor: default; }
+  .sub-table thead th:hover { background: #f0f4ff; }
+  .sub-table tbody td { padding: 6px 10px; border-bottom: 1px solid #f0f2fc; }
+  .sub-table tbody tr:last-child td { border-bottom: none; }
+  .sub-table tbody tr:hover { background: #f5f7ff; }
+
+  /* Language select */
+  .lang-sel {
+    font-size: 0.72rem; font-weight: 600; padding: 2px 4px;
+    border: 1.5px solid #e0e4f0; border-radius: 6px;
+    background: #fff; cursor: pointer; color: #374151;
+    outline: none;
+  }
+  .lang-sel:focus { border-color: #6366f1; }
+
+  /* Grade chip */
+  .grade-chip { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 0.67rem; font-weight: 600; white-space: nowrap; background: #f3f4f6; color: #374151; }
+  .grade-psa10 { background: #d1fae5; color: #065f46; }
+  .grade-psa9  { background: #fef9c3; color: #854d0e; }
+
+  tfoot .totals-row td { border-top: 2px solid #d1d5db; background: #f9fafb; }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: #111; color: #fff; font-size: 0.8rem; font-weight: 600;
+    padding: 10px 18px; border-radius: 8px;
+    opacity: 0; transform: translateY(8px);
+    transition: opacity 0.25s, transform 0.25s;
+    z-index: 999; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+  #toast.green { background: #065f46; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏴‍☠️ EB02 Gold Leader <span class="badge">Price Tracker</span></h1>
+  <p class="subtitle">Last updated: June 26, 2026 &nbsp;·&nbsp; 68 sales tracked &nbsp;·&nbsp; Source: eBay Sold Listings</p>
+  <div class="hint">
+    Click any card row to expand &nbsp;·&nbsp; Use dropdown to fix EN/JPN on each sale
+    <button class="save-btn" id="saveBtn" onclick="manualSave()">💾 Save</button>
+    <span id="lastSaved"></span>
+  </div>
+</header>
+
+<div class="stats" id="statsBar"></div>
+
+<div class="table-wrap">
+  <table id="mainTable">
+    <thead>
+      <tr>
+        <th data-col="cardName">Card</th>
+        <th data-col="cardNumber">Card #</th>
+        <th class="th-en"  data-col="lastEN">🇺🇸 Last EN Sale (PSA 10)</th>
+        <th class="th-jpn" data-col="lastJPN">🇯🇵 Last JPN Sale (PSA 10)</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+    <tfoot id="tableFoot"></tfoot>
+  </table>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── Sales data ───────────────────────────────────────────────────────────────
+const SEED_SALES = [
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"EN",   grade:"PSA 10", priceUSD:21999.99, date:"2026-06-17", notes:"Special Gold Leader" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"EN",   grade:"PSA 10", priceUSD:21600,    date:"2026-06-17", notes:"Gold Foil Leader" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"JPN",  grade:"PSA 10", priceUSD:10600,    date:"2026-06-17", notes:"Gold Foil Leader" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"EN",   grade:"PSA 10", priceUSD:19999.99, date:"2026-06-11", notes:"EB02 Parallel" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"JPN",  grade:"PSA 10", priceUSD:7967.40,  date:"2026-06-10", notes:"Gold Text SP" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"JPN",  grade:"PSA 10", priceUSD:7000,     date:"2026-06-10", notes:"Parallel" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"JPN",  grade:"PSA 10", priceUSD:5691,     date:"2026-06-07", notes:"POP210" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"JPN",  grade:"PSA 10", priceUSD:5691,     date:"2026-06-02", notes:"POP210" },
+  { cardName:"Monkey D. Luffy",      cardNameJP:"モンキー・D・ルフィ",      cardNumber:"OP05-060",     lang:"JPN",  grade:"PSA 10", priceUSD:5679.62,  date:"2026-05-31", notes:"Low Pop Gold Foil" },
+  { cardName:"Monkey D. Dragon",     cardNameJP:"モンキー・D・ドラゴン",    cardNumber:"OP07-001",     lang:"EN",   grade:"PSA 10", priceUSD:4000,     date:"2026-06-15", notes:"Gold Alt Art Leader" },
+  { cardName:"Monkey D. Dragon",     cardNameJP:"モンキー・D・ドラゴン",    cardNumber:"OP07-001",     lang:"EN",   grade:"PSA 9",  priceUSD:1125,     date:"2026-06-22", notes:"Alt Art Gold Leader" },
+  { cardName:"Monkey D. Dragon",     cardNameJP:"モンキー・D・ドラゴン",    cardNumber:"OP07-001",     lang:"JPN",  grade:"PSA 10", priceUSD:400,      date:"2026-05-23", notes:"SPR Gold Leader EB02 JP" },
+  { cardName:"Boa Hancock",          cardNameJP:"ボア・ハンコック",         cardNumber:"OP07-038",     lang:"EN",   grade:"PSA 10", priceUSD:11999.99, date:"2026-06-16", notes:"Special" },
+  { cardName:"Boa Hancock",          cardNameJP:"ボア・ハンコック",         cardNumber:"OP07-038",     lang:"EN",   grade:"PSA 10", priceUSD:11469,    date:"2026-06-10", notes:"Special" },
+  { cardName:"Boa Hancock",          cardNameJP:"ボア・ハンコック",         cardNumber:"OP07-038",     lang:"EN",   grade:"PSA 9",  priceUSD:5281.60,  date:"2026-06-23", notes:"Gold Foil" },
+  { cardName:"Boa Hancock",          cardNameJP:"ボア・ハンコック",         cardNumber:"OP07-038",     lang:"JPN",  grade:"PSA 10", priceUSD:4499.49,  date:"2026-06-08", notes:"Parallel" },
+  { cardName:"Boa Hancock",          cardNameJP:"ボア・ハンコック",         cardNumber:"OP07-038",     lang:"JPN",  grade:"PSA 10", priceUSD:4200,     date:"2026-06-08", notes:"L-SPC" },
+  { cardName:"Boa Hancock",          cardNameJP:"ボア・ハンコック",         cardNumber:"OP07-038",     lang:"JPN",  grade:"PSA 10", priceUSD:3050,     date:"2026-06-03", notes:"Special SP Foil" },
+  { cardName:"Sabo",                 cardNameJP:"サボ",                    cardNumber:"EB02-001",     lang:"EN",   grade:"PSA 10", priceUSD:4000,     date:"2026-06-06", notes:"Special Gold Leader" },
+  { cardName:"Sabo",                 cardNameJP:"サボ",                    cardNumber:"EB02-001",     lang:"EN",   grade:"PSA 10", priceUSD:3100,     date:"2026-06-23", notes:"Special Gold Leader" },
+  { cardName:"Sabo",                 cardNameJP:"サボ",                    cardNumber:"OP05-001",     lang:"JPN",  grade:"PSA 10", priceUSD:650,      date:"2026-05-11", notes:"JPN Special" },
+  { cardName:"Sabo",                 cardNameJP:"サボ",                    cardNumber:"OP05-001",     lang:"JPN",  grade:"PSA 10", priceUSD:650,      date:"2026-04-03", notes:"SPR Gold Leader Japanese" },
+  { cardName:"Sabo",                 cardNameJP:"サボ",                    cardNumber:"OP05-001",     lang:"JPN",  grade:"PSA 10", priceUSD:396,      date:"2026-04-17", notes:"Japanese Special" },
+  { cardName:"Marco",                cardNameJP:"マルコ",                  cardNumber:"EB02-002",     lang:"EN",   grade:"PSA 10", priceUSD:2300,     date:"2026-06-18", notes:"Gold Leader" },
+  { cardName:"Hody Jones",           cardNameJP:"ホーディ・ジョーンズ",     cardNumber:"EB02-020",     lang:"EN",   grade:"PSA 10", priceUSD:1775,     date:"2026-05-28", notes:"Special" },
+  { cardName:"Hody Jones",           cardNameJP:"ホーディ・ジョーンズ",     cardNumber:"EB02-020",     lang:"JPN",  grade:"PSA 10", priceUSD:432,      date:"2026-05-26", notes:"Japanese Extra Booster" },
+  { cardName:"Hody Jones",           cardNameJP:"ホーディ・ジョーンズ",     cardNumber:"EB02-020",     lang:"JPN",  grade:"PSA 10", priceUSD:400,      date:"2026-05-26", notes:"Gold SP Anime 25th" },
+  { cardName:"Donquixote Rosinante", cardNameJP:"ドンキホーテ・ロシナンテ", cardNumber:"OP05-022",     lang:"EN",   grade:"PSA 10", priceUSD:2499.99,  date:"2026-06-20", notes:"" },
+  { cardName:"Donquixote Rosinante", cardNameJP:"ドンキホーテ・ロシナンテ", cardNumber:"OP05-022",     lang:"EN",   grade:"PSA 10", priceUSD:2499.99,  date:"2026-05-29", notes:"Special" },
+  { cardName:"Donquixote Rosinante", cardNameJP:"ドンキホーテ・ロシナンテ", cardNumber:"OP05-022",     lang:"JPN",  grade:"PSA 10", priceUSD:473.88,   date:"2026-05-26", notes:"PRB02 Special" },
+  { cardName:"Yamato",               cardNameJP:"ヤマト",                  cardNumber:"EB02-022",     lang:"EN",   grade:"PSA 10", priceUSD:4100,     date:"2026-06-06", notes:"SP Special" },
+  { cardName:"Perona",               cardNameJP:"ペローナ",                cardNumber:"OP06-021",     lang:"EN",   grade:"PSA 10", priceUSD:2200,     date:"2026-04-10", notes:"EB02 Special" },
+  { cardName:"Perona",               cardNameJP:"ペローナ",                cardNumber:"OP06-021",     lang:"JPN",  grade:"PSA 10", priceUSD:415,      date:"2026-05-14", notes:"Special L" },
+  { cardName:"Perona",               cardNameJP:"ペローナ",                cardNumber:"OP06-021",     lang:"JPN",  grade:"PSA 10", priceUSD:410,      date:"2026-05-11", notes:"Special L" },
+  { cardName:"Vinsmoke Reiju",       cardNameJP:"ヴィンスモーク・レイジュ", cardNumber:"OP06-042",     lang:"EN",   grade:"PSA 10", priceUSD:4499.99,  date:"2026-06-11", notes:"" },
+  { cardName:"Vinsmoke Reiju",       cardNameJP:"ヴィンスモーク・レイジュ", cardNumber:"OP06-042",     lang:"JPN",  grade:"PSA 10", priceUSD:1500,     date:"2026-05-31", notes:"" },
+  { cardName:"Vinsmoke Reiju",       cardNameJP:"ヴィンスモーク・レイジュ", cardNumber:"OP06-042",     lang:"JPN",  grade:"PSA 10", priceUSD:910.56,   date:"2026-06-01", notes:"" },
+  { cardName:"Uta",                  cardNameJP:"ウタ",                    cardNumber:"OP06-001",     lang:"EN",   grade:"PSA 10", priceUSD:4750,     date:"2026-06-14", notes:"SPR Special" },
+  { cardName:"Uta",                  cardNameJP:"ウタ",                    cardNumber:"OP06-001",     lang:"JPN",  grade:"PSA 10", priceUSD:1000,     date:"2026-06-08", notes:"Gold Leader SPR" },
+  { cardName:"Uta",                  cardNameJP:"ウタ",                    cardNumber:"OP06-001",     lang:"JPN",  grade:"PSA 10", priceUSD:967.47,   date:"2026-06-06", notes:"SP" },
+  { cardName:"Charlotte Pudding",    cardNameJP:"シャーロット・プリン",     cardNumber:"EB02-058",     lang:"EN",   grade:"PSA 10", priceUSD:2878.18,  date:"2026-06-18", notes:"Special Gold" },
+  { cardName:"Charlotte Pudding",    cardNameJP:"シャーロット・プリン",     cardNumber:"EB02-058",     lang:"JPN",  grade:"PSA 10", priceUSD:500,      date:"2026-05-23", notes:"Gold SP Anime 25th" },
+  { cardName:"Charlotte Pudding",    cardNameJP:"シャーロット・プリン",     cardNumber:"EB02-058",     lang:"JPN",  grade:"PSA 10", priceUSD:499,      date:"2026-05-21", notes:"Extra Booster 25th" },
+  { cardName:"Foxy",                 cardNameJP:"フォクシー",              cardNumber:"EB02-059",     lang:"EN",   grade:"PSA 10", priceUSD:1865,     date:"2026-06-13", notes:"Special" },
+  { cardName:"Foxy",                 cardNameJP:"フォクシー",              cardNumber:"EB02-059",     lang:"JPN",  grade:"PSA 10", priceUSD:489.99,   date:"2026-05-30", notes:"Special" },
+  { cardName:"Foxy",                 cardNameJP:"フォクシー",              cardNumber:"OP07-059",     lang:"JPN",  grade:"PSA 10", priceUSD:391.45,   date:"2026-06-24", notes:"Leader Parallel JPN" },
+  { cardName:"Tony Tony Chopper",    cardNameJP:"トニートニー・チョッパー", cardNumber:"OP08 Alt Art", lang:"EN",   grade:"PSA 10", priceUSD:15100,    date:"2026-06-14", notes:"Alt Art SP" },
+  { cardName:"Tony Tony Chopper",    cardNameJP:"トニートニー・チョッパー", cardNumber:"OP08 Alt Art", lang:"JPN",  grade:"BGS 9.5",priceUSD:15000,    date:"2026-06-17", notes:"Alt Art SP" },
+  { cardName:"Tony Tony Chopper",    cardNameJP:"トニートニー・チョッパー", cardNumber:"OP08 Alt Art", lang:"JPN",  grade:"PSA 10", priceUSD:1250,     date:"2026-05-21", notes:"EB02 JP" },
+  { cardName:"Enel",                 cardNameJP:"エネル",                  cardNumber:"EB02-Enel",    lang:"EN",   grade:"PSA 10", priceUSD:3700,     date:"2026-06-05", notes:"Special" },
+  { cardName:"Enel",                 cardNameJP:"エネル",                  cardNumber:"EB02-Enel",    lang:"JPN",  grade:"PSA 10", priceUSD:1000,     date:"2026-06-16", notes:"" },
+  { cardName:"Enel",                 cardNameJP:"エネル",                  cardNumber:"EB02-Enel",    lang:"JPN",  grade:"PSA 10", priceUSD:740,      date:"2026-06-04", notes:"" },
+  { cardName:"King",                 cardNameJP:"キング",                  cardNumber:"EB02-King",    lang:"EN",   grade:"PSA 10", priceUSD:3050,     date:"2026-06-19", notes:"Special" },
+  { cardName:"King",                 cardNameJP:"キング",                  cardNumber:"EB02-King",    lang:"JPN",  grade:"PSA 10", priceUSD:900,      date:"2026-04-19", notes:"EB02 JP Gold Leader" },
+  { cardName:"Hannyabal",            cardNameJP:"ハンニャバル",             cardNumber:"EB02-Hanny",   lang:"EN",   grade:"PSA 10", priceUSD:2000,     date:"2026-06-09", notes:"Gold Leader" },
+  { cardName:"Hannyabal",            cardNameJP:"ハンニャバル",             cardNumber:"EB02-Hanny",   lang:"JPN",  grade:"PSA 10", priceUSD:400,      date:"2026-05-23", notes:"Gold SP Anime 25th" },
+  { cardName:"Belo Betty",           cardNameJP:"ベロ・ベティ",            cardNumber:"EB02-Betty",   lang:"EN",   grade:"PSA 10", priceUSD:2699,     date:"2026-06-01", notes:"Gold SPL" },
+  { cardName:"Belo Betty",           cardNameJP:"ベロ・ベティ",            cardNumber:"EB02-Betty",   lang:"JPN",  grade:"PSA 10", priceUSD:475,      date:"2026-05-19", notes:"JPN EB02" },
+  { cardName:"Kozuki Oden",          cardNameJP:"光月おでん",             cardNumber:"EB02-Oden",    lang:"EN",   grade:"PSA 10", priceUSD:2025,     date:"2026-05-04", notes:"EB02 Special EN" },
+  { cardName:"Kozuki Oden",          cardNameJP:"光月おでん",             cardNumber:"EB02-Oden",    lang:"EN",   grade:"PSA 10", priceUSD:2025,     date:"2026-03-30", notes:"EB02 EN Special" },
+  { cardName:"Kozuki Oden",          cardNameJP:"光月おでん",             cardNumber:"EB02-Oden",    lang:"JPN",  grade:"PSA 10", priceUSD:750,      date:"2026-05-28", notes:"" },
+  { cardName:"Kozuki Oden",          cardNameJP:"光月おでん",             cardNumber:"EB02-Oden",    lang:"JPN",  grade:"PSA 10", priceUSD:610,      date:"2026-05-15", notes:"Japanese EB02 Special" },
+  { cardName:"Vegapunk",             cardNameJP:"ベガパンク",              cardNumber:"EB02-097",     lang:"EN",   grade:"PSA 10", priceUSD:2075,     date:"2026-06-24", notes:"Special" },
+  { cardName:"Vegapunk",             cardNameJP:"ベガパンク",              cardNumber:"EB02-097",     lang:"EN",   grade:"PSA 10", priceUSD:2050,     date:"2026-06-23", notes:"Special Gold Leader" },
+  { cardName:"Vegapunk",             cardNameJP:"ベガパンク",              cardNumber:"EB02-097",     lang:"JPN",  grade:"PSA 10", priceUSD:500,      date:"2026-06-20", notes:"" },
+  { cardName:"Vegapunk (Error Card)",cardNameJP:"ベガパンク（エラー）",     cardNumber:"EB02-097",     lang:"EN",   grade:"PSA 10", priceUSD:3650,     date:"2026-06-01", notes:"SP Error Card" },
+  { cardName:"Kyros",                cardNameJP:"キュロス",                cardNumber:"EB01-040",     lang:"JPN",  grade:"PSA 10", priceUSD:436.97,   date:"2026-06-24", notes:"Leader Parallel JPN" },
+];
+
+// ─── Storage keys ─────────────────────────────────────────────────────────────
+const LANG_KEY     = 'eb02_sale_lang_v2';
+const SAVED_KEY    = 'eb02_last_saved';
+const AUTOSAVE_KEY = 'eb02_autosave_ts';
+
+// ─── EN/JPN overrides ─────────────────────────────────────────────────────────
+// Pre-baked overrides from Claude (always applied on top of localStorage)
+const BAKED_OVERRIDES = {
+  "Monkey D. Luffy||2026-06-17||21999.99": "EN",
+  "Monkey D. Luffy||2026-06-17||21600": "EN"
+};
+
+let langOverrides = {};
+try { langOverrides = JSON.parse(localStorage.getItem(LANG_KEY) || '{}'); } catch(e) {}
+// Merge baked overrides in (baked take priority only if not already set by user)
+Object.keys(BAKED_OVERRIDES).forEach(k => {
+  if (!(k in langOverrides)) langOverrides[k] = BAKED_OVERRIDES[k];
+});
+
+function saleId(s) { return `${s.cardName}||${s.date}||${s.priceUSD}`; }
+function getSaleLang(s) { return langOverrides[saleId(s)] || s.lang; }
+function setSaleLang(s, val) {
+  langOverrides[saleId(s)] = val;
+  persistLang();
+}
+
+function persistLang() {
+  localStorage.setItem(LANG_KEY, JSON.stringify(langOverrides));
+  localStorage.setItem(SAVED_KEY, new Date().toISOString());
+  updateSavedLabel();
+}
+
+function updateSavedLabel() {
+  const iso = localStorage.getItem(SAVED_KEY);
+  if (!iso) return;
+  const d = new Date(iso);
+  const str = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) + ' · ' + d.toLocaleDateString([], {month:'short', day:'numeric'});
+  document.getElementById('lastSaved').textContent = 'Auto-saved ' + str;
+}
+
+// Manual save — also flashes the button green
+function manualSave() {
+  persistLang();
+  const btn = document.getElementById('saveBtn');
+  btn.textContent = '✅ Saved!';
+  btn.classList.add('saved');
+  showToast('💾 Saved!', true);
+  setTimeout(() => { btn.textContent = '💾 Save'; btn.classList.remove('saved'); }, 2000);
+}
+
+// Save on window close
+window.addEventListener('beforeunload', () => persistLang());
+
+// Autosave toast every 6 hours
+function startAutosave() {
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  setInterval(() => {
+    persistLang();
+    showToast('🕐 Auto-saved', true);
+  }, SIX_HOURS);
+}
+startAutosave();
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, green) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (green ? ' green' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 2500);
+}
+
+// ─── Build card groups ────────────────────────────────────────────────────────
+function buildGroups() {
+  const map = {};
+  SEED_SALES.forEach(s => {
+    if (!map[s.cardName]) map[s.cardName] = { cardName:s.cardName, cardNameJP:s.cardNameJP, cardNumber:s.cardNumber, sales:[] };
+    map[s.cardName].sales.push(s);
+  });
+  return Object.values(map);
+}
+
+function fmt(n) { return '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function pClass(n) { return n >= 5000 ? 'p-high' : n >= 1000 ? 'p-mid' : 'p-low'; }
+function gradeChip(g) {
+  const cls = g === 'PSA 10' ? 'grade-psa10' : g === 'PSA 9' ? 'grade-psa9' : '';
+  return `<span class="grade-chip ${cls}">${g}</span>`;
+}
+
+function lastPSA10(sales, lang) {
+  return [...sales].filter(s => getSaleLang(s) === lang && s.grade === 'PSA 10')
+    .sort((a,b) => b.date.localeCompare(a.date))[0] || null;
+}
+
+// ─── Sort ─────────────────────────────────────────────────────────────────────
+let sortCol = 'lastEN', sortDir = -1;
+function sortGroups(groups) {
+  return [...groups].sort((a, b) => {
+    const en_a = lastPSA10(a.sales,'EN'), en_b = lastPSA10(b.sales,'EN');
+    const jp_a = lastPSA10(a.sales,'JPN'), jp_b = lastPSA10(b.sales,'JPN');
+    const vals = {
+      cardName:   [a.cardName, b.cardName],
+      cardNumber: [a.cardNumber, b.cardNumber],
+      lastEN:     [en_a ? en_a.priceUSD : -1, en_b ? en_b.priceUSD : -1],
+      lastJPN:    [jp_a ? jp_a.priceUSD : -1, jp_b ? jp_b.priceUSD : -1],
+    };
+    const [va, vb] = vals[sortCol] || [0,0];
+    return va < vb ? sortDir : va > vb ? -sortDir : 0;
+  });
+}
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+function render() {
+  const expandedCards = new Set();
+  document.querySelectorAll('tr.card-row.expanded').forEach(tr => expandedCards.add(tr.dataset.cardName));
+
+  const groups = sortGroups(buildGroups());
+  const psa10  = SEED_SALES.filter(s => s.grade === 'PSA 10').map(s => s.priceUSD);
+
+  document.getElementById('statsBar').innerHTML = `
+    <div class="stat-card"><div class="lbl">Cards tracked</div><div class="val">${groups.length}</div></div>
+    <div class="stat-card"><div class="lbl">PSA 10 sales</div><div class="val">${psa10.length}</div></div>
+    <div class="stat-card"><div class="lbl">Highest PSA 10</div><div class="val">$${Math.max(...psa10).toLocaleString()}</div></div>
+    <div class="stat-card"><div class="lbl">PSA 10 avg</div><div class="val">$${Math.round(psa10.reduce((a,b)=>a+b,0)/psa10.length).toLocaleString()}</div></div>
+  `;
+
+  document.querySelectorAll('thead th[data-col]').forEach(th => {
+    th.classList.remove('sorted-asc','sorted-desc');
+    if (th.dataset.col === sortCol) th.classList.add(sortDir === -1 ? 'sorted-desc' : 'sorted-asc');
+  });
+
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+
+  groups.forEach(g => {
+    const enLast  = lastPSA10(g.sales, 'EN');
+    const jpnLast = lastPSA10(g.sales, 'JPN');
+
+    const enCell  = enLast
+      ? `<div class="price-val ${pClass(enLast.priceUSD)}">${fmt(enLast.priceUSD)}</div><div class="price-date">${enLast.date} · ${enLast.notes||'PSA 10'}</div>`
+      : `<span class="no-data">no EN data</span>`;
+    const jpnCell = jpnLast
+      ? `<div class="price-val ${pClass(jpnLast.priceUSD)}">${fmt(jpnLast.priceUSD)}</div><div class="price-date">${jpnLast.date} · ${jpnLast.notes||'PSA 10'}</div>`
+      : `<span class="no-data">no JPN data</span>`;
+
+    const tr = document.createElement('tr');
+    tr.className = 'card-row';
+    tr.dataset.cardName = g.cardName;
+    tr.innerHTML = `
+      <td><span class="chevron">▶</span><span class="card-name">${g.cardName}</span>
+          <div class="card-name-jp" style="margin-left:17px">${g.cardNameJP}</div></td>
+      <td class="card-num">${g.cardNumber}</td>
+      <td class="price-cell en-cell">${enCell}</td>
+      <td class="price-cell jpn-cell">${jpnCell}</td>
+    `;
+
+    const dr = document.createElement('tr');
+    dr.className = 'detail-row';
+
+    const enSales  = g.sales.filter(s => getSaleLang(s)==='EN').sort((a,b)=>b.date.localeCompare(a.date));
+    const jpnSales = g.sales.filter(s => getSaleLang(s)==='JPN').sort((a,b)=>b.date.localeCompare(a.date));
+
+    function saleRows(arr) {
+      if (!arr.length) return '<tr><td colspan="5" style="color:#ccc;font-style:italic;padding:8px 10px">No data</td></tr>';
+      return arr.map(s => {
+        const sid = saleId(s).replace(/'/g,"\\'");
+        const curLang = getSaleLang(s);
+        return `<tr>
+          <td><span class="${pClass(s.priceUSD)}" style="font-weight:700">${fmt(s.priceUSD)}</span></td>
+          <td>${gradeChip(s.grade)}</td>
+          <td style="color:#555">${s.notes||'—'}</td>
+          <td style="color:#888">${s.date}</td>
+          <td>
+            <select class="lang-sel" data-sid="${sid}" onclick="event.stopPropagation()">
+              <option value="EN"  ${curLang==='EN' ?'selected':''}>🇺🇸 EN</option>
+              <option value="JPN" ${curLang==='JPN'?'selected':''}>🇯🇵 JPN</option>
+            </select>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    dr.innerHTML = `<td colspan="4" class="detail-wrap"><div class="detail-inner">
+      <div class="sub-table-wrap">
+        <div class="sub-block en">
+          <h5>🇺🇸 English Sales — newest first</h5>
+          <table class="sub-table"><thead><tr><th>Price</th><th>Grade</th><th>Variant</th><th>Date</th><th>Lang</th></tr></thead>
+          <tbody>${saleRows(enSales)}</tbody></table>
+        </div>
+        <div class="sub-block jpn">
+          <h5>🇯🇵 Japanese Sales — newest first</h5>
+          <table class="sub-table"><thead><tr><th>Price</th><th>Grade</th><th>Variant</th><th>Date</th><th>Lang</th></tr></thead>
+          <tbody>${saleRows(jpnSales)}</tbody></table>
+        </div>
+      </div>
+    </div></td>`;
+
+    tbody.appendChild(tr);
+    tbody.appendChild(dr);
+
+    if (expandedCards.has(g.cardName)) { tr.classList.add('expanded'); dr.classList.add('open'); }
+
+    tr.addEventListener('click', () => { tr.classList.toggle('expanded'); dr.classList.toggle('open'); });
+
+    dr.querySelectorAll('.lang-sel').forEach(sel => {
+      sel.addEventListener('change', e => {
+        e.stopPropagation();
+        const sale = SEED_SALES.find(s => saleId(s) === sel.dataset.sid);
+        if (sale) { setSaleLang(sale, sel.value); render(); showToast('Saved ✓', true); }
+      });
+    });
+  });
+
+  // ── Totals footer ─────────────────────────────────────────────────────────
+  const enPrices  = groups.map(g => lastPSA10(g.sales,'EN')).filter(Boolean).map(s=>s.priceUSD);
+  const jpnPrices = groups.map(g => lastPSA10(g.sales,'JPN')).filter(Boolean).map(s=>s.priceUSD);
+  const enTotal   = enPrices.reduce((a,b)=>a+b,0);
+  const jpnTotal  = jpnPrices.reduce((a,b)=>a+b,0);
+  const enAvg     = enPrices.length ? Math.round(enTotal/enPrices.length) : 0;
+  const jpnAvg    = jpnPrices.length ? Math.round(jpnTotal/jpnPrices.length) : 0;
+  document.getElementById('tableFoot').innerHTML = `
+    <tr class="totals-row">
+      <td colspan="2" style="padding:12px 14px;font-weight:700;font-size:0.82rem;color:#555;text-transform:uppercase;letter-spacing:.05em">
+        Totals — last PSA 10 per card
+      </td>
+      <td class="price-cell en-cell" style="padding:12px 14px">
+        <div class="price-val" style="font-size:1.05rem">$${enTotal.toLocaleString()}</div>
+        <div class="price-date">${enPrices.length} cards · avg $${enAvg.toLocaleString()}</div>
+      </td>
+      <td class="price-cell jpn-cell" style="padding:12px 14px">
+        <div class="price-val" style="font-size:1.05rem">$${jpnTotal.toLocaleString()}</div>
+        <div class="price-date">${jpnPrices.length} cards · avg $${jpnAvg.toLocaleString()}</div>
+      </td>
+    </tr>
+  `;
+}
+
+document.querySelectorAll('thead th[data-col]').forEach(th => {
+  th.addEventListener('click', () => {
+    if (sortCol === th.dataset.col) sortDir *= -1; else { sortCol = th.dataset.col; sortDir = -1; }
+    render();
+  });
+});
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+render();
+updateSavedLabel();
+</script>
+</body>
+</html>
